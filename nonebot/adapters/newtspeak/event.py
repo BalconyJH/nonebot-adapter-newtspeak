@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import override
 
 from nonebot.compat import model_dump, type_validate_python
 from nonebot.utils import escape_tag
-from pydantic import TypeAdapter, ValidationError
+from pydantic import Field, TypeAdapter, ValidationError
 
 from nonebot.adapters import Event as BaseEvent
 
@@ -98,12 +99,21 @@ def _session_id(
     return ":".join(parts)
 
 
+def _event_time(payload: object) -> datetime:
+    for attr in ("created_at", "event_at", "timestamp"):
+        value = getattr(payload, attr, None)
+        if isinstance(value, datetime):
+            return value
+    return datetime.now(UTC)
+
+
 class Event(BaseEvent):
     """Base event emitted by the NewtSpeak gateway."""
 
     event_type: str
     self_id: str
     sequence: int | None = None
+    time: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     @override
     def get_type(self) -> str:
@@ -158,6 +168,7 @@ class MessageEvent(Event):
     data: MessagePayload
     message: Message
     original_message: Message
+    reply: MessagePayload | None = None
     to_me: bool = False
 
     @property
@@ -672,7 +683,7 @@ def parse_event(
         if event_type == "MESSAGE_CREATE":
             payload = type_validate_python(MessagePayload, data)
             original_message = Message.from_payload(payload)
-            message = original_message.copy().exclude("reply")
+            message = original_message.copy()
             mentioned_roles = {_canonical_id(role_id) for role_id in payload.mention_roles}
             bot_role_ids = (
                 role_ids_by_guild.get(payload.guild_id, set())
@@ -683,6 +694,7 @@ def parse_event(
                 event_type=event_type,
                 self_id=self_id,
                 sequence=sequence,
+                time=payload.created_at,
                 data=payload,
                 message=message,
                 original_message=original_message,
@@ -706,6 +718,7 @@ def parse_event(
                 "event_type": event_type,
                 "self_id": self_id,
                 "sequence": sequence,
+                "time": _event_time(payload),
                 "data": payload,
             },
         )

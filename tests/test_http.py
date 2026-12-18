@@ -20,6 +20,8 @@ from nonebot.adapters.newtspeak.exception import (
     ActionFailed,
     ApiNotAvailable,
     NetworkError,
+    RateLimitException,
+    UnauthorizedException,
     UnsupportedMessageSegment,
 )
 from nonebot.adapters.newtspeak.model.api import CreateChannel, Overwrite
@@ -66,6 +68,9 @@ async def test_foreign_objects_rejected_before_api_dispatch(http: Transport) -> 
     with pytest.raises(ApiNotAvailable) as missing:
         await http.bot.call_api("not_registered")
     assert "not_registered" in repr(missing.value)
+    assert not hasattr(http.bot, "not_registered")
+    with pytest.raises(AttributeError):
+        _ = http.bot.not_registered
     assert not http.requests
 
 
@@ -96,12 +101,25 @@ def test_error_fallback_when_headers_or_body_are_malformed(
     content: bytes, retry: float | None
 ) -> None:
     response = Response(429, content=content, headers={"Retry-After": "invalid"})
-    with pytest.raises(ActionFailed) as caught:
+    with pytest.raises(RateLimitException) as caught:
         Adapter._decode_response(response)
     error = caught.value
+    assert isinstance(error, ActionFailed)
     assert (error.status_code, error.code, error.message) == (429, None, "HTTP 429")
     assert error.retry_after == retry
     assert ("retry_after=" in repr(error)) == (retry is not None)
+
+
+def test_unauthorized_response_raises_unauthorized_exception() -> None:
+    response = Response(
+        401,
+        content=b'{"error":{"code":"UNAUTHORIZED","message":"invalid token"}}',
+    )
+    with pytest.raises(UnauthorizedException) as caught:
+        Adapter._decode_response(response)
+    error = caught.value
+    assert isinstance(error, ActionFailed)
+    assert (error.status_code, error.code, error.message) == (401, "UNAUTHORIZED", "invalid token")
 
 
 async def test_transport_errors_preserve_cause_and_do_not_retry_writes(

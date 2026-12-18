@@ -9,6 +9,7 @@ from uuid import uuid4
 from anyio import CancelScope
 from anyio import Path as AsyncPath
 from nonebot.message import handle_event
+from nonebot.utils import escape_tag
 from pydantic import TypeAdapter
 
 from nonebot.adapters import Event as BaseEvent
@@ -93,6 +94,7 @@ from .model.voice import (
     VoiceStateView,
     VoiceTokenRefresh,
 )
+from .utils import log
 
 _CURRENT_BOT_ADAPTER = TypeAdapter(CurrentBot)
 _GUILD_ADAPTER = TypeAdapter(Guild)
@@ -134,7 +136,42 @@ def _card_body(card: CardPayload) -> JsonObject:
     return _model_body(card) if isinstance(card, Card) else card
 
 
-def _strip_at_me(bot: "Bot", event: MessageEvent) -> None:
+async def _check_reply(bot: "Bot", event: MessageEvent) -> None:
+    reply_to_id = event.data.reply_to_id
+    if reply_to_id is None:
+        for segment in event.message:
+            if segment.type == "reply":
+                raw_id = segment.data.get("message_id")
+                if isinstance(raw_id, str) and raw_id:
+                    reply_to_id = raw_id
+                    break
+    if "reply" in event.message:
+        event.message = event.message.exclude("reply")
+        if event.message and event.message[0].is_text():
+            text = str(event.message[0].data.get("text", "")).lstrip()
+            if text:
+                event.message[0].data["text"] = text
+            else:
+                event.message.pop(0)
+        if not event.message:
+            event.message.append(MessageSegment.text(""))
+    if reply_to_id is None:
+        return
+    if event.reply is None:
+        try:
+            event.reply = await bot.get_message(event.data.channel_id, reply_to_id)
+        except Exception as exc:
+            log(
+                "DEBUG",
+                f"Bot {escape_tag(bot.self_id)} failed to fetch replied message "
+                f"{escape_tag(reply_to_id)}: {escape_tag(str(exc))}",
+            )
+            return
+    if _canonical_id(event.reply.author_id) == _canonical_id(bot.self_id):
+        event.to_me = True
+
+
+def _check_at_me(bot: "Bot", event: MessageEvent) -> None:
     self_id = _canonical_id(bot.self_id)
     bot_role_ids = {
         _canonical_id(role_id) for role_id in bot._role_ids_by_guild.get(event.data.guild_id, set())
@@ -174,7 +211,7 @@ def _strip_at_me(bot: "Bot", event: MessageEvent) -> None:
         event.message.append(MessageSegment.text(""))
 
 
-def _strip_nickname(bot: "Bot", event: MessageEvent) -> None:
+def _check_nickname(bot: "Bot", event: MessageEvent) -> None:
     if not event.message or not event.message[0].is_text():
         return
     nicknames = {re.escape(name) for name in bot.config.nickname}
@@ -243,6 +280,8 @@ class Bot(
     _VoiceApiMethods,
     _StickerApiMethods,
 ):
+    adapter: "adapter_module.Adapter"  # ty: ignore[incompatible-mutable-override]  # pyrefly: ignore[bad-override-mutable-attribute]
+
     def __init__(
         self,
         adapter: "adapter_module.Adapter",
@@ -257,9 +296,13 @@ class Bot(
         self.client = client
         self._role_ids_by_guild = role_ids_by_guild if role_ids_by_guild is not None else {}
 
+    @override
+    def __getattr__(self, name: str) -> Any:
+        raise AttributeError(f"'{type(self).__name__}' object has no attribute {name!r}")
+
     @property
     def newtspeak_adapter(self) -> "adapter_module.Adapter":
-        return cast("adapter_module.Adapter", self.adapter)
+        return self.adapter
 
     async def handle_event(self, event: Event) -> None:
         if isinstance(event, MessageEvent):
@@ -267,8 +310,9 @@ class Bot(
                 self.self_id
             ):
                 return
-            _strip_at_me(self, event)
-            _strip_nickname(self, event)
+            await _check_reply(self, event)
+            _check_at_me(self, event)
+            _check_nickname(self, event)
         await handle_event(self, event)
 
     def _update_gateway_state(self, event: Event) -> None:

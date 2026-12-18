@@ -40,12 +40,14 @@ def test_parse_known_event_without_mutating_input(
     assert isinstance(event, MessageCreateEvent)
     assert raw == original
     assert event.sequence == 7
+    assert event.time == message_payload.created_at
+    assert event.reply is None
     assert event.message_id == "message-1"
     assert event.get_user_id() == "user-1"
     assert event.get_session_id() == ("guild:guild-1:channel:channel-1:user:user-1")
     assert event.is_tome()
     assert event.message is not event.original_message
-    assert "reply" not in event.message
+    assert event.message == event.original_message
     assert event.original_message[0].type == "reply"
     assert event.reply_to.data == {"message_id": "message-1"}
 
@@ -62,6 +64,7 @@ def test_parse_unknown_event_preserves_raw_payload() -> None:
     assert isinstance(event, RawNoticeEvent)
     assert event.event_type == "FUTURE_EVENT"
     assert event.sequence == 8
+    assert event.time.tzinfo is not None
     assert event.data == original
     assert raw == original
 
@@ -82,6 +85,7 @@ def test_known_event_with_new_removal_reason_is_typed() -> None:
 
     assert isinstance(event, GuildMemberRemoveEvent)
     assert event.data.reason == "bot_deleted"
+    assert event.time == event.data.event_at
 
 
 def test_known_event_with_incompatible_payload_falls_back_to_raw() -> None:
@@ -128,6 +132,15 @@ async def test_reply_metadata_does_not_block_nonebot_commands(
         role_ids_by_guild={"guild-1": {"bot-role"}},
     )
     monkeypatch.setattr(bot.config, "nickname", {"Newt"})
+
+    replied_message = message_payload.model_copy(update={"id": "message-0", "author_id": "user-2"})
+
+    async def fake_get_message(channel_id: str, message_id: str) -> MessagePayload:
+        assert channel_id == "channel-1"
+        assert message_id == "message-0"
+        return replied_message
+
+    monkeypatch.setattr(bot, "get_message", fake_get_message)
 
     commands: list[tuple[str, ...]] = []
     command_matcher = on_command("ping", priority=99)
@@ -179,6 +192,81 @@ async def test_reply_metadata_does_not_block_nonebot_commands(
 
     assert commands == [("ping",)] * len(cases)
     assert all("reply" not in event.message for event in events)
+    assert events[0].reply is None
+    assert all(event.reply == replied_message for event in events[1:])
+
+
+async def test_check_reply_sets_to_me_and_tolerates_fetch_failure(
+    message_payload: MessagePayload,
+    client_config: ClientConfig,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bot = Bot(Adapter(nonebot.get_driver()), "bot-1", client_config)
+
+    base = message_payload.model_copy(
+        update={
+            "content": "hello",
+            "reply_to_id": "message-0",
+            "mentions": [],
+            "mention_roles": [],
+            "mention_everyone": False,
+            "card": None,
+            "attachments": [],
+            "sticker_items": [],
+        }
+    )
+
+    bot_authored = message_payload.model_copy(update={"id": "message-0", "author_id": "bot-1"})
+
+    async def get_bot_message(_channel_id: str, _message_id: str) -> MessagePayload:
+        return bot_authored
+
+    monkeypatch.setattr(bot, "get_message", get_bot_message)
+    event_to_bot = parse_event(
+        "MESSAGE_CREATE",
+        _JSON_OBJECT_ADAPTER.validate_python(base.model_dump(mode="json")),
+        "bot-1",
+        20,
+    )
+    assert isinstance(event_to_bot, MessageCreateEvent)
+    assert not event_to_bot.is_tome()
+    await bot.handle_event(event_to_bot)
+    assert event_to_bot.reply == bot_authored
+    assert event_to_bot.is_tome()
+    assert "reply" not in event_to_bot.message
+
+    user_authored = message_payload.model_copy(update={"id": "message-0", "author_id": "user-2"})
+
+    async def get_user_message(_channel_id: str, _message_id: str) -> MessagePayload:
+        return user_authored
+
+    monkeypatch.setattr(bot, "get_message", get_user_message)
+    event_to_user = parse_event(
+        "MESSAGE_CREATE",
+        _JSON_OBJECT_ADAPTER.validate_python(base.model_dump(mode="json")),
+        "bot-1",
+        21,
+    )
+    assert isinstance(event_to_user, MessageCreateEvent)
+    await bot.handle_event(event_to_user)
+    assert event_to_user.reply == user_authored
+    assert not event_to_user.is_tome()
+
+    async def fail_get_message(_channel_id: str, _message_id: str) -> MessagePayload:
+        raise RuntimeError("deleted")
+
+    monkeypatch.setattr(bot, "get_message", fail_get_message)
+    event_missing = parse_event(
+        "MESSAGE_CREATE",
+        _JSON_OBJECT_ADAPTER.validate_python(base.model_dump(mode="json")),
+        "bot-1",
+        22,
+    )
+    assert isinstance(event_missing, MessageCreateEvent)
+    await bot.handle_event(event_missing)
+    assert event_missing.reply is None
+    assert not event_missing.is_tome()
+    assert "reply" not in event_missing.message
 
 
 def test_role_mention_marks_message_to_me(
