@@ -1,0 +1,14 @@
+**
+!pyproject.toml
+!uv.lock
+!.python-version
+!README.md
+!LICENSE
+!nonebot/
+!nonebot/adapters/
+!nonebot/adapters/newtspeak/
+!nonebot/adapters/newtspeak/**/*.py
+!nonebot/adapters/newtspeak/py.typed
+!examples/
+!examples/bot.py
+**/__pycache__/

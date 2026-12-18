@@ -1,0 +1,5 @@
+# Attach the bot to the existing NewtSpeak service network.
+networks:
+  default:
+    external: true
+    name: ${NEWTSPEAK_NETWORK:?Set NEWTSPEAK_NETWORK to the existing Docker network name}
