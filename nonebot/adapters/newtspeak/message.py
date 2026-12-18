@@ -16,7 +16,19 @@ _MENTION_PATTERN = re.compile(
     r"(?P<broadcast>@everyone|@here)"
 )
 
-__all__ = ("Message", "MessageSegment")
+__all__ = (
+    "AttachmentSegment",
+    "CardSegment",
+    "Mention",
+    "MentionEveryone",
+    "MentionHere",
+    "MentionRole",
+    "Message",
+    "MessageSegment",
+    "Reply",
+    "StickerSegment",
+    "Text",
+)
 
 
 def _canonical_id(value: str) -> str:
@@ -76,47 +88,105 @@ class MessageSegment(BaseMessageSegment["Message"]):
         return self.type == "text"
 
     @staticmethod
-    def text(text: str) -> "MessageSegment":
-        return MessageSegment("text", {"text": text})
+    def text(text: str) -> "Text":
+        return Text("text", {"text": text})
 
     @staticmethod
-    def mention(user_id: str) -> "MessageSegment":
-        return MessageSegment("mention", {"user_id": user_id})
+    def mention(user_id: str) -> "Mention":
+        return Mention("mention", {"user_id": user_id})
 
     @staticmethod
-    def mention_role(role_id: str) -> "MessageSegment":
-        return MessageSegment("mention_role", {"role_id": role_id})
+    def mention_role(role_id: str) -> "MentionRole":
+        return MentionRole("mention_role", {"role_id": role_id})
 
     @staticmethod
-    def mention_everyone() -> "MessageSegment":
-        return MessageSegment("mention_everyone", {})
+    def mention_everyone() -> "MentionEveryone":
+        return MentionEveryone("mention_everyone", {})
 
     @staticmethod
-    def mention_here() -> "MessageSegment":
-        return MessageSegment("mention_here", {})
+    def mention_here() -> "MentionHere":
+        return MentionHere("mention_here", {})
 
     @staticmethod
-    def reply(message_id: str) -> "MessageSegment":
-        return MessageSegment("reply", {"message_id": message_id})
+    def reply(message_id: str) -> "Reply":
+        return Reply("reply", {"message_id": message_id})
 
     @staticmethod
-    def card(card: Card | JsonObject) -> "MessageSegment":
+    def card(card: Card | JsonObject) -> "CardSegment":
         payload = _model_data(card) if isinstance(card, Card) else card
-        return MessageSegment("card", {"card": payload})
+        return CardSegment("card", {"card": payload})
 
     @staticmethod
-    def attachment(attachment: str | Attachment) -> "MessageSegment":
+    def attachment(attachment: str | Attachment) -> "AttachmentSegment":
         data: JsonObject = (
             {"id": attachment} if isinstance(attachment, str) else _model_data(attachment)
         )
-        return MessageSegment("attachment", data)
+        return AttachmentSegment("attachment", data)
 
     @staticmethod
     def sticker(
         sticker: str | StickerItem | StickerItemReference,
-    ) -> "MessageSegment":
+    ) -> "StickerSegment":
         data = {"item_id": sticker} if isinstance(sticker, str) else _model_data(sticker)
-        return MessageSegment("sticker", data)
+        return StickerSegment("sticker", data)
+
+
+class Text(MessageSegment):
+    @override
+    def __str__(self) -> str:
+        return cast("str", self.data["text"])
+
+    @override
+    def is_text(self) -> bool:
+        return True
+
+
+class Mention(MessageSegment):
+    @override
+    def __str__(self) -> str:
+        return f"<@{cast('str', self.data['user_id'])}>"
+
+
+class MentionRole(MessageSegment):
+    @override
+    def __str__(self) -> str:
+        return f"<@&{cast('str', self.data['role_id'])}>"
+
+
+class MentionEveryone(MessageSegment):
+    @override
+    def __str__(self) -> str:
+        return "@everyone"
+
+
+class MentionHere(MessageSegment):
+    @override
+    def __str__(self) -> str:
+        return "@here"
+
+
+class Reply(MessageSegment):
+    @override
+    def __str__(self) -> str:
+        return f"[reply: {cast('str', self.data['message_id'])}]"
+
+
+class CardSegment(MessageSegment):
+    @override
+    def __str__(self) -> str:
+        return "[card]"
+
+
+class AttachmentSegment(MessageSegment):
+    @override
+    def __str__(self) -> str:
+        return f"[attachment: {cast('str', self.data['id'])}]"
+
+
+class StickerSegment(MessageSegment):
+    @override
+    def __str__(self) -> str:
+        return f"[sticker: {cast('str', self.data['item_id'])}]"
 
 
 class Message(BaseMessage[MessageSegment]):

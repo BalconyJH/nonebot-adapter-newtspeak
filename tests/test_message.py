@@ -5,7 +5,19 @@ from typing import TYPE_CHECKING, get_type_hints
 import pytest
 
 from nonebot.adapters.newtspeak.exception import UnsupportedMessageSegment
-from nonebot.adapters.newtspeak.message import Message, MessageSegment
+from nonebot.adapters.newtspeak.message import (
+    AttachmentSegment,
+    CardSegment,
+    Mention,
+    MentionEveryone,
+    MentionHere,
+    MentionRole,
+    Message,
+    MessageSegment,
+    Reply,
+    StickerSegment,
+    Text,
+)
 from nonebot.adapters.newtspeak.model.api import CreateMessage, StickerItemReference
 from nonebot.adapters.newtspeak.model.common import Card, MessagePayload, StickerItem
 
@@ -17,9 +29,15 @@ def test_public_message_annotations_are_runtime_resolvable() -> None:
     assert get_type_hints(Message.__init__)["return"] is type(None)
     assert get_type_hints(Message.from_payload)["return"] is Message
     assert get_type_hints(Message.to_message_create)["return"] is CreateMessage
-    assert get_type_hints(MessageSegment.card)["return"] is MessageSegment
-    assert get_type_hints(MessageSegment.attachment)["return"] is MessageSegment
-    assert get_type_hints(MessageSegment.sticker)["return"] is MessageSegment
+    assert get_type_hints(MessageSegment.text)["return"] is Text
+    assert get_type_hints(MessageSegment.mention)["return"] is Mention
+    assert get_type_hints(MessageSegment.mention_role)["return"] is MentionRole
+    assert get_type_hints(MessageSegment.mention_everyone)["return"] is MentionEveryone
+    assert get_type_hints(MessageSegment.mention_here)["return"] is MentionHere
+    assert get_type_hints(MessageSegment.reply)["return"] is Reply
+    assert get_type_hints(MessageSegment.card)["return"] is CardSegment
+    assert get_type_hints(MessageSegment.attachment)["return"] is AttachmentSegment
+    assert get_type_hints(MessageSegment.sticker)["return"] is StickerSegment
 
 
 def test_message_from_payload(message_payload: MessagePayload) -> None:
