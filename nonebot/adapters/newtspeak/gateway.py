@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Final
 import anyio
 from nonebot.drivers import Request, Timeout, WebSocket
 from nonebot.exception import WebSocketClosed
-from nonebot.utils import escape_tag, logger_wrapper
+from nonebot.utils import escape_tag
 from pydantic import TypeAdapter, ValidationError
 
 from .model.base import JsonObject
@@ -20,6 +20,7 @@ from .model.gateway import (
     ReadyPayload,
     ResumePayload,
 )
+from .utils import log
 
 if TYPE_CHECKING:
     from .adapter import Adapter
@@ -41,7 +42,6 @@ _TERMINAL_CLOSE_CODES: Final = frozenset(
 _INVALID_SESSION_CLOSE_CODE: Final = GatewayCloseCode.INVALID_SESSION
 
 _JSON_OBJECT_ADAPTER = TypeAdapter(JsonObject)
-log = logger_wrapper("NewtSpeak")
 
 __all__: tuple[str, ...] = ()
 

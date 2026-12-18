@@ -12,6 +12,8 @@ __all__ = (
     "ApiNotAvailable",
     "NetworkError",
     "NewtSpeakAdapterException",
+    "RateLimitException",
+    "UnauthorizedException",
     "UnsupportedMessageSegment",
 )
 
@@ -61,6 +63,14 @@ class ActionFailed(BaseActionFailed, NewtSpeakAdapterException):
         if self.retry_after is not None:
             details = f"{details}, retry_after={self.retry_after}"
         return f"ActionFailed({details}, message={self.message!r})"
+
+
+class UnauthorizedException(ActionFailed):
+    pass
+
+
+class RateLimitException(ActionFailed):
+    pass
 
 
 class UnsupportedMessageSegment(NewtSpeakAdapterException):

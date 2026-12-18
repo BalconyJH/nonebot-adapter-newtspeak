@@ -9,7 +9,7 @@ from nonebot.drivers import (
     Response,
     WebSocketClientMixin,
 )
-from nonebot.utils import escape_tag, logger_wrapper
+from nonebot.utils import escape_tag
 from pydantic import TypeAdapter, ValidationError
 
 from nonebot import get_plugin_config
@@ -20,13 +20,13 @@ from .api import get_api_handler
 from .bot import Bot
 from .config import ClientConfig, Config
 from .event import Event, parse_event
-from .exception import ActionFailed, NetworkError
+from .exception import ActionFailed, NetworkError, RateLimitException, UnauthorizedException
 from .gateway import Gateway
 from .model.base import JsonObject, JsonValue, Query
 from .model.gateway import ReadyPayload
+from .utils import log
 
 T = TypeVar("T")
-log = logger_wrapper("NewtSpeak")
 _JSON_ADAPTER = TypeAdapter[JsonValue](JsonValue)
 
 __all__ = ("Adapter",)
@@ -336,6 +336,10 @@ class Adapter(BaseAdapter):
                     code = raw_code
                 if isinstance(raw_message, str):
                     message = raw_message
+        if response.status_code == 401:
+            raise UnauthorizedException(response.status_code, code, message, retry_after)
+        if response.status_code == 429:
+            raise RateLimitException(response.status_code, code, message, retry_after)
         raise ActionFailed(response.status_code, code, message, retry_after)
 
     @staticmethod
