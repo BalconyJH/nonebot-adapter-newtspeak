@@ -1,0 +1,31 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: Ruff lint
+        entry: uv run --no-sync ruff check
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: Ruff format
+        entry: uv run --no-sync ruff format --check
+        language: system
+        types_or: [python, pyi]
+      - id: ty
+        name: Type check (ty)
+        entry: uv run --isolated --locked --only-dev ty check
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false
+      - id: pyrefly
+        name: Type check (Pyrefly)
+        entry: uv run --isolated --locked --only-dev pyrefly check
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false
+      - id: docs
+        name: Build documentation
+        entry: uv run --isolated --locked --only-group docs zensical build --strict --clean
+        language: system
+        files: '^(docs/|zensical\.toml$|pyproject\.toml$|uv\.lock$|\.python-version$|\.pre-commit-config\.yaml$)'
+        pass_filenames: false

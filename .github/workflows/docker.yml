@@ -1,0 +1,44 @@
+name: Docker smoke test
+on: workflow_call
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Build and load bot image
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      COMPOSE_PROJECT_NAME: newtspeak-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate Docker Compose
+        run: |
+          cp .env.docker.example .env
+          docker compose config --quiet
+          docker compose -f compose.yaml -f compose.network.yaml config --quiet
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build bot
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: newtspeak-ci-bot:latest
+          cache-from: type=gha,scope=newtspeak-bot
+          cache-to: type=gha,scope=newtspeak-bot,mode=max
+
+      - name: Load example with the container drivers and Compose configuration
+        run: |
+          docker compose run --rm -T --no-deps bot python - <<'PYTHON'
+          import os
+          import runpy
+          import nonebot
+          from nonebot.adapters.newtspeak import Adapter
+          assert os.getuid() != 0
+          runpy.run_path("examples/bot.py")
+          adapter = nonebot.get_adapter(Adapter)
+          assert len(adapter.gateways) == 1
+          assert adapter.newtspeak_config.newtspeak_clients[0].gateway_url == "ws://newtspeak:8080/bot-api/v1/gateway"
+          PYTHON
