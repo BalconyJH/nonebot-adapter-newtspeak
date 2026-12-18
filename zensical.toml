@@ -1,0 +1,57 @@
+[project]
+site_url = "https://balconyjh.github.io/nonebot-adapter-newtspeak/"
+site_name = "NoneBot NewtSpeak"
+site_description = "NoneBot NewtSpeak 适配器中文文档，包含消息收发、Docker 部署和服务器管理"
+use_directory_urls = false
+nav = [
+  { "首页" = "index.md" },
+  { "快速开始" = "quickstart.md" },
+  { "配置与 Docker 部署" = "configuration.md" },
+  { "消息收发" = "messages.md" },
+  { "网关与事件" = "events.md" },
+  { "服务器管理" = "admin.md" },
+  { "Bot API" = "api.md" },
+  { "开发与测试" = "development.md" },
+  { "CI 与发布" = "release.md" },
+  { "更新记录" = "changelog.md" },
+]
+
+[project.theme]
+variant = "modern"
+language = "zh"
+font = false
+favicon = "assets/mark.svg"
+logo = "assets/mark.svg"
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.top",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "切换到深色模式"
+
+[[project.theme.palette]]
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "切换到浅色模式"
+
+[project.markdown_extensions]
+tables = {}
+attr_list = {}
+toc.permalink = true
+pymdownx.highlight = {}
+pymdownx.superfences = {}
+
+[project.validation]
+unresolved_references = true
+unresolved_footnotes = true
+unused_definitions = true
+unused_footnotes = true
+shadowed_definitions = true
+shadowed_footnotes = true
+invalid_links = true
+invalid_link_anchors = true
